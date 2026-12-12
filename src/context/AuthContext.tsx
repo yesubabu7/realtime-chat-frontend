@@ -1,17 +1,18 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-
-interface User {
-  id: string;
-  username: string;
-  email: string;
-}
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import * as authApi from '../api/auth';
+import type { AuthUser } from '../api/auth';
+import { refreshAccessToken, setSessionExpiredHandler } from '../api/client';
+import { tokenStore } from '../api/tokenStore';
 
 interface AuthContextType {
+  user: AuthUser | null;
   token: string | null;
-  user: User | null;
-  login: (token: string, user: User) => void;
-  logout: () => void;
   isAuthenticated: boolean;
+  // True while the app checks the refresh cookie on first load.
+  isLoading: boolean;
+  login: (accessToken: string, user: AuthUser) => void;
+  logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>(null!);
@@ -19,28 +20,70 @@ const AuthContext = createContext<AuthContextType>(null!);
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(localStorage.getItem('token'));
-  const [user, setUser] = useState<User | null>(() => {
-    const stored = localStorage.getItem('user');
-    return stored ? JSON.parse(stored) : null;
-  });
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [token, setToken] = useState<string | null>(tokenStore.get());
+  const [isLoading, setIsLoading] = useState(true);
 
-  const loginFn = (token: string, user: User) => {
-    localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(user));
-    setToken(token);
-    setUser(user);
+  // Keep React state in sync when the axios interceptor swaps the token.
+  useEffect(() => tokenStore.subscribe(setToken), []);
+
+  const clearSession = useCallback(() => {
+    tokenStore.set(null);
+    setUser(null);
+  }, []);
+
+  useEffect(() => {
+    setSessionExpiredHandler(clearSession);
+  }, [clearSession]);
+
+  // On page load: nothing is in memory, so try the refresh cookie.
+  useEffect(() => {
+    let cancelled = false;
+    refreshAccessToken()
+      .then(() => authApi.getMe())
+      .then(({ data }) => {
+        if (!cancelled) {
+          setUser({ id: data._id, username: data.username, email: data.email, role: data.role });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) clearSession();
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clearSession]);
+
+  const login = (accessToken: string, nextUser: AuthUser) => {
+    tokenStore.set(accessToken);
+    setUser(nextUser);
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    await authApi.logout().catch(() => {});
+    clearSession();
+  };
+
+  const logoutAll = async () => {
+    await authApi.logoutAll().catch(() => {});
+    clearSession();
   };
 
   return (
-    <AuthContext.Provider value={{ token, user, login: loginFn, logout, isAuthenticated: !!token }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        isAuthenticated: !!token && !!user,
+        isLoading,
+        login,
+        logout,
+        logoutAll,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

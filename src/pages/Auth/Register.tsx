@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { register } from '../../api/auth';
 import { useAuth } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
+import { errorMessage } from '../../api/client';
 
 export default function Register() {
   const [username, setUsername] = useState('');
@@ -17,11 +18,11 @@ export default function Register() {
     setLoading(true);
     try {
       const { data } = await register({ username, email, password });
-      login(data.token, data.user);
+      login(data.accessToken, data.user);
       toast.success('Account created!');
       navigate('/');
-    } catch {
-      toast.error('Registration failed');
+    } catch (err) {
+      toast.error(errorMessage(err, 'Registration failed'));
     } finally {
       setLoading(false);
     }

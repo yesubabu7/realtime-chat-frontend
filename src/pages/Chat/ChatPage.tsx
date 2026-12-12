@@ -30,7 +30,7 @@ interface Message {
 }
 
 export default function ChatPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, logoutAll } = useAuth();
   const socket = useSocket();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConv, setActiveConv] = useState<Conversation | null>(null);
@@ -82,7 +82,7 @@ export default function ChatPage() {
       setOnlineUsers(prev => ({ ...prev, [userId]: false }));
     });
 
-    socket.on('typing:start', ({ userId, username, conversationId }: any) => {
+    socket.on('typing:start', ({ username, conversationId }: any) => {
       setTypingUsers(prev => ({ ...prev, [conversationId]: username }));
     });
 
@@ -96,7 +96,7 @@ export default function ChatPage() {
 
     socket.on('notification:new', (notif: any) => {
       const currentConv = activeConvRef.current;
-      if (notif.conversationId === currentConv?._id) {
+      if (currentConv && notif.conversationId === currentConv._id) {
         markConversationRead(currentConv._id).then(() => loadUnreadCount()).catch(() => {});
         return;
       }
@@ -107,7 +107,30 @@ export default function ChatPage() {
       });
     });
 
+    // Group changes made by other people arrive live.
+    const refreshList = () => loadConversations();
+    const onGone = ({ conversationId }: { conversationId: string }) => {
+      if (activeConvRef.current?._id === conversationId) {
+        setActiveConv(null);
+        setMessages([]);
+        toast('You are no longer in that conversation');
+      }
+      loadConversations();
+    };
+    const onUpdated = (conv: Conversation) => {
+      setConversations(prev => prev.map(c => (c._id === conv._id ? conv : c)));
+      if (activeConvRef.current?._id === conv._id) setActiveConv(conv);
+    };
+    socket.on('conversation:added', refreshList);
+    socket.on('conversation:updated', onUpdated);
+    socket.on('conversation:removed', onGone);
+    socket.on('conversation:deleted', onGone);
+
     return () => {
+      socket.off('conversation:added', refreshList);
+      socket.off('conversation:updated', onUpdated);
+      socket.off('conversation:removed', onGone);
+      socket.off('conversation:deleted', onGone);
       socket.off('message:new');
       socket.off('user:online');
       socket.off('user:offline');
@@ -275,6 +298,13 @@ export default function ChatPage() {
               B{unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
             </button>
             <button className="icon-btn" onClick={logout} title="Logout">X</button>
+            <button
+              className="icon-btn"
+              onClick={() => { if (confirm('Log out on every device?')) logoutAll(); }}
+              title="Log out all devices"
+            >
+              XX
+            </button>
           </div>
         </div>
         <div className="sidebar-user">Hi, {user?.username}</div>
