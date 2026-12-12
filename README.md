@@ -1,32 +1,39 @@
-# React + TypeScript + Vite
+# Realtime Chat — frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 client for the [realtime chat backend](../realtime-chat-app).
 
-Currently, two official plugins are available:
+## Highlights
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **State.** Redux Toolkit with RTK Query.
+  - The chat history is an infinite query paged by cursor.
+  - Socket events update the cache directly (`updateQueryData`) instead of
+    refetching.
+- **Optimistic sending.** A message appears instantly. The server's
+  acknowledgement replaces it by `clientId`; if sending fails, the message
+  offers retry or discard.
+- **Auth.** Access token kept in memory; one shared refresh call even when
+  many requests get a 401 at once; the socket reconnects with a fresh token
+  and tries WebSocket first.
+- **Forms.** react-hook-form with Zod, using the same rules as the server.
+  The server's field errors appear under the matching inputs.
+- **UI.**
+  - Infinite scroll that keeps your scroll position.
+  - Read ticks, typing indicators, reactions, replies, pinned messages.
+  - Attachments with upload progress.
+  - Light and dark themes; responsive down to 375 px.
+- **Performance.** Lazy-loaded routes, memoized message rows, debounced
+  user search.
 
-## React Compiler
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Run
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev            # http://localhost:5173, expects the API on :4000
+npm test               # Vitest + React Testing Library
+npm run build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+`VITE_API_URL` sets the API address: a full URL in development, or `/api`
+behind the nginx in the production image (`Dockerfile`, `nginx.conf`).
