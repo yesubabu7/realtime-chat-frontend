@@ -24,6 +24,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const api = new URL(API_URL, window.location.origin);
     const s = io(api.origin, {
       path: `${api.pathname.replace(/\/$/, '')}/socket.io`,
+      // WebSocket first: one long connection, so a load balancer can send it to
+      // any API replica. HTTP long-polling is only the fallback (proxies that
+      // block WebSockets); it needs sticky routing, which nginx does by IP.
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       // A function, not a fixed value: every (re)connect sends the CURRENT
       // access token, which changes each time it is refreshed.
       auth: (cb) => cb({ token: tokenStore.get() }),
