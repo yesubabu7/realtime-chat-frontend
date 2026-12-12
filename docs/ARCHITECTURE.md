@@ -78,3 +78,19 @@ effect keeps the scroll position, so older messages appear above without a jump.
 CSS variables with `[data-theme="dark"]`; first visit follows
 `prefers-color-scheme`. Below 768 px the list and the chat each take the full
 screen and the URL decides which one shows.
+
+## Tests
+
+`npm test` runs Vitest with React Testing Library in jsdom.
+
+- `features/chat/chatApi.test.ts`: receipt ticks (direct and group),
+  roles, and the RTK Query cache helpers run against a real store. This
+  covers optimistic-send reconciliation by `clientId`, updates on older
+  pages, and mutating recipes without Immer errors.
+- `pages/Auth/Login.test.tsx`: the real form, Zod and router, with only
+  the API and auth context mocked. Checks client validation, redirect back
+  after login, and server field errors shown under inputs.
+- `hooks/useDebounce.test.ts` and `utils/format.test.ts`: fake timers.
+
+Tests query by label and role, as a user would, so they also check the form
+is accessible (labels, `aria-invalid`).
