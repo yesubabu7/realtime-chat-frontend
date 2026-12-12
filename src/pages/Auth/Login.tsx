@@ -1,42 +1,61 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { login } from '../../api/auth';
-import { useAuth } from '../../context/AuthContext';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
-import { errorMessage } from '../../api/client';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { login } from '../../api/auth';
+import { FormField } from '../../components/FormField';
+import { useAuth } from '../../context/AuthContext';
+import { loginSchema, type LoginForm } from '../../features/auth/schemas';
+import { applyServerErrors } from '../../features/auth/serverErrors';
 
 export default function Login() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
   const { login: authLogin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // react-hook-form keeps inputs uncontrolled (refs, not state), so typing
+  // does not re-render the whole form on every keystroke.
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+  const onSubmit = async (values: LoginForm) => {
     try {
-      const { data } = await login({ email, password });
+      const { data } = await login(values);
       authLogin(data.accessToken, data.user);
-      toast.success('Logged in!');
-      navigate('/');
+      // Go back to the page that sent us to login, if any.
+      const from = (location.state as { from?: string } | null)?.from ?? '/';
+      navigate(from, { replace: true });
     } catch (err) {
-      toast.error(errorMessage(err, 'Invalid credentials'));
-    } finally {
-      setLoading(false);
+      const message = applyServerErrors(err, setError, ['email', 'password']);
+      if (message) toast.error(message);
     }
   };
 
   return (
-    <div className="auth-container">
-      <h2>Login</h2>
-      <form onSubmit={handleSubmit}>
-        <input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} required />
-        <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required />
-        <button type="submit" disabled={loading}>{loading ? 'Logging in...' : 'Login'}</button>
+    <main className="auth-container">
+      <h1>Log in</h1>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+        <FormField label="Email" type="email" autoComplete="email" registration={register('email')} error={errors.email} />
+        <FormField
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          registration={register('password')}
+          error={errors.password}
+        />
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Logging in...' : 'Log in'}
+        </button>
       </form>
-      <p><Link to="/forgot-password">Forgot password?</Link></p>
-      <p>No account? <Link to="/register">Register</Link></p>
-    </div>
+      <p>
+        <Link to="/forgot-password">Forgot password?</Link>
+      </p>
+      <p>
+        No account? <Link to="/register">Register</Link>
+      </p>
+    </main>
   );
 }

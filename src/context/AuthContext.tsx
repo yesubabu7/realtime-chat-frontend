@@ -3,6 +3,9 @@ import * as authApi from '../api/auth';
 import type { AuthUser } from '../api/auth';
 import { refreshAccessToken, setSessionExpiredHandler } from '../api/client';
 import { tokenStore } from '../api/tokenStore';
+import { store } from '../store';
+import { baseApi } from '../store/baseApi';
+import { reset as resetChat } from '../store/chatSlice';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -17,6 +20,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType>(null!);
 
+// eslint-disable-next-line react/only-export-components -- provider + hook pattern
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -30,6 +34,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(() => {
     tokenStore.set(null);
     setUser(null);
+    // Drop every cached query, or the next person to log in on this tab
+    // would briefly see the previous user's chats.
+    store.dispatch(baseApi.util.resetApiState());
+    store.dispatch(resetChat());
   }, []);
 
   useEffect(() => {

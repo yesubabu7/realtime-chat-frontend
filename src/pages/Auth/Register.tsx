@@ -1,43 +1,62 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { register } from '../../api/auth';
-import { useAuth } from '../../context/AuthContext';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
-import { errorMessage } from '../../api/client';
+import { Link, useNavigate } from 'react-router-dom';
+import { register as registerUser } from '../../api/auth';
+import { FormField } from '../../components/FormField';
+import { useAuth } from '../../context/AuthContext';
+import { registerSchema, type RegisterForm } from '../../features/auth/schemas';
+import { applyServerErrors } from '../../features/auth/serverErrors';
 
 export default function Register() {
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema), mode: 'onTouched' });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+  const onSubmit = async ({ username, email, password }: RegisterForm) => {
     try {
-      const { data } = await register({ username, email, password });
+      const { data } = await registerUser({ username, email, password });
       login(data.accessToken, data.user);
       toast.success('Account created!');
-      navigate('/');
+      navigate('/', { replace: true });
     } catch (err) {
-      toast.error(errorMessage(err, 'Registration failed'));
-    } finally {
-      setLoading(false);
+      const message = applyServerErrors(err, setError, ['username', 'email', 'password']);
+      if (message) toast.error(message);
     }
   };
 
   return (
-    <div className="auth-container">
-      <h2>Register</h2>
-      <form onSubmit={handleSubmit}>
-        <input type="text" placeholder="Username" value={username} onChange={e => setUsername(e.target.value)} required />
-        <input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} required />
-        <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required />
-        <button type="submit" disabled={loading}>{loading ? 'Creating...' : 'Register'}</button>
+    <main className="auth-container">
+      <h1>Create account</h1>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+        <FormField label="Username" autoComplete="username" registration={register('username')} error={errors.username} />
+        <FormField label="Email" type="email" autoComplete="email" registration={register('email')} error={errors.email} />
+        <FormField
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          registration={register('password')}
+          error={errors.password}
+        />
+        <FormField
+          label="Confirm password"
+          type="password"
+          autoComplete="new-password"
+          registration={register('confirmPassword')}
+          error={errors.confirmPassword}
+        />
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Creating...' : 'Register'}
+        </button>
       </form>
-      <p>Have an account? <Link to="/login">Login</Link></p>
-    </div>
+      <p>
+        Have an account? <Link to="/login">Log in</Link>
+      </p>
+    </main>
   );
 }

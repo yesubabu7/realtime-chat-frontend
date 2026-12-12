@@ -6,6 +6,7 @@ import { useAuth } from './AuthContext';
 
 const SocketContext = createContext<Socket | null>(null);
 
+// eslint-disable-next-line react/only-export-components -- provider + hook pattern
 export const useSocket = () => useContext(SocketContext);
 
 const HEARTBEAT_MS = 30_000;
@@ -15,10 +16,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useAuth();
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setSocket(null);
-      return;
-    }
+    if (!isAuthenticated) return;
 
     const s = io(API_URL, {
       // A function, not a fixed value: every (re)connect sends the CURRENT
@@ -38,6 +36,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       }
     });
 
+    // Publishing an external resource (the connection) this effect created.
+    // eslint-disable-next-line react/set-state-in-effect
     setSocket(s);
     const heartbeat = setInterval(() => s.emit('heartbeat'), HEARTBEAT_MS);
 
@@ -48,5 +48,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     // Reconnect only when the logged-in user changes, not on every token refresh.
   }, [isAuthenticated, user?.id]);
 
-  return <SocketContext.Provider value={socket}>{children}</SocketContext.Provider>;
+  // Derived, not stored: after logout the old socket object is never exposed.
+  return (
+    <SocketContext.Provider value={isAuthenticated ? socket : null}>{children}</SocketContext.Provider>
+  );
 }
