@@ -18,7 +18,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const s = io(API_URL, {
+    // API_URL is a full URL in dev (http://localhost:4000) and a path behind
+    // nginx (/api). io() reads a URL path as a namespace, so split it into
+    // the host and the socket.io path: /api -> /api/socket.io.
+    const api = new URL(API_URL, window.location.origin);
+    const s = io(api.origin, {
+      path: `${api.pathname.replace(/\/$/, '')}/socket.io`,
       // A function, not a fixed value: every (re)connect sends the CURRENT
       // access token, which changes each time it is refreshed.
       auth: (cb) => cb({ token: tokenStore.get() }),
